@@ -1,1 +1,9 @@
 */build-pico2
+
+# Python
+.venv
+__pycache__/
+
+# Node
+node_modules/
+dist/
