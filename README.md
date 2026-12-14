@@ -75,3 +75,12 @@ Make sure [Docker](https://docs.docker.com/get-docker/) and Docker Compose are i
 ```bash
 docker compose up -d
 ```
+
+## MQTT Data Structure
+
+- topic: passenger/<carriage_number>
+- content:
+    ```json
+    {"count": TOTAL_NUMBER_OF_DEVICES, 
+    "devices": [{"mac": "MAC_ADDRESS", "rssi": int}, ...]}
+    ```
