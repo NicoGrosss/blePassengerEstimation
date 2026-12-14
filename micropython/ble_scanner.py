@@ -7,6 +7,7 @@ import json
 from umqtt.simple import MQTTClient
 
 
+from config import SSID, PW, MQTT_ADDRESS, MQTT_PORT
 
 
 
@@ -20,11 +21,6 @@ _IRQ_SCAN_DONE = const(6)    # Event triggered when scanning stops
 TRACKING_TIMEOUT_MS = 10000  # Time in milliseconds to consider a device as inactive
 PUBLISH_INTERVAL_MS = 10000  # Time in milliseconds between MQTT publishes
 
-SSID="YOUR_SSID"
-PW="YOUR_PASSWORD"
-
-MQTT_ADDRESS="MQTT_ADDRESS"
-MQTT_PORT=1883
 
 DEVICE_NAME = "CARRIAGE_00"  # Name of the device for MQTT topics
 
