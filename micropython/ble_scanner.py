@@ -2,6 +2,13 @@ from micropython import const
 import bluetooth
 import time
 from machine import Pin
+import network
+import json
+from umqtt.simple import MQTTClient
+
+
+
+
 
 
 # Bluetooth Event Constants
@@ -11,6 +18,45 @@ _IRQ_SCAN_DONE = const(6)    # Event triggered when scanning stops
 
 # Device tracking constants
 TRACKING_TIMEOUT_MS = 10000  # Time in milliseconds to consider a device as inactive
+PUBLISH_INTERVAL_MS = 10000  # Time in milliseconds between MQTT publishes
+
+SSID="YOUR_SSID"
+PW="YOUR_PASSWORD"
+
+MQTT_ADDRESS="MQTT_ADDRESS"
+MQTT_PORT=1883
+
+DEVICE_NAME = "CARRIAGE_00"  # Name of the device for MQTT topics
+
+def connect_wifi():
+    wlan = network.WLAN(network.STA_IF)
+    wlan.active(True)
+
+    if not wlan.isconnected():
+        wlan.connect(SSID, PW)
+        deadline = time.ticks_add(time.ticks_ms(), 15000)
+
+        while not wlan.isconnected():
+            if time.ticks_diff(deadline, time.ticks_ms()) <= 0:
+                raise OSError("Wi-Fi connection timed out; status={}".format(wlan.status()))
+            time.sleep_ms(250)
+
+    print("Wi-Fi connected:", wlan.ifconfig()[0])
+    return wlan
+
+
+def connect_mqtt():
+    client_id = b"pico-" + machine.unique_id().hex().encode()
+    client = MQTTClient(
+        client_id,
+        MQTT_ADDRESS,
+        port=MQTT_PORT,
+        keepalive=60,
+    )
+    client.connect()
+    print("Connected to MQTT broker")
+    return client
+
 
 class BLEScanner:
     """
@@ -76,6 +122,7 @@ class BLEScanner:
 
         print(f"Scanning for BLE devices ...")
         remove_cycle = 0 # Counter to track cycles for removing inactive devices
+        last_publish = time.ticks_ms()  # Timestamp of the last MQTT publish
         while True:
             # Start a BLE scan with a 1-second duration, scanning every 30ms
             # This prevents the loop from being blocked by scanning for too long.
@@ -88,6 +135,19 @@ class BLEScanner:
                 print(self.device_tracker.active_devices)  # Print currently tracked devices
                 # Remove inactive devices from tracking
                 self.device_tracker.remove_inactive_devices()
+
+            now = time.ticks_ms()
+            if time.ticks_diff(now, last_publish) >= PUBLISH_INTERVAL_MS:
+                devices = [
+                    {"mac": mac, "rssi": info["RSSI"]}
+                    for mac, info in self.device_tracker.active_devices.items()
+                ]
+                payload = {
+                    "count": len(devices),
+                    "devices": devices,
+                }
+                mqtt.publish(b"passengers/" + DEVICE_NAME.encode() + b"/devices", json.dumps(payload))
+                last_publish = now
             time.sleep_ms(100)  # Short delay to avoid excessive CPU usage and allow other operations
 
 
@@ -127,10 +187,12 @@ class deviceTracker:
             print(f"Device {mac} removed due to inactivity.")
 
 
+
+
 if __name__ == "__main__":
     try:
-        # Start in discovery mode to find MAC addresses of nearby devices
-        
+        wlan = connect_wifi()
+        mqtt = connect_mqtt()
 
         # To track a specific device (replace with discovered MAC address)
         # scanner = BLEScanner(mode="track", target_mac="aa:bb:cc:dd:ee:ff")
