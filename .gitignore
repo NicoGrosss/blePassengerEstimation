@@ -3,6 +3,8 @@
 # Python
 .venv
 __pycache__/
+data/
+.env
 
 # Node
 node_modules/
