@@ -281,11 +281,6 @@ if __name__ == "__main__":
     try:
         wlan = connect_wifi()
         wlan.connect(SSID, PW)
-        while not wlan.isconnected():
-            print("Connecting to Wi-Fi...")
-            time.sleep(1)
-        print("Connected to Wi-Fi:", wlan.ifconfig())
-
 
         device_tracker = deviceTracker()
         scanner = BLEScanner(device_tracker, wlan, )
