@@ -2,14 +2,17 @@ from micropython import const
 import bluetooth
 import time
 from machine import Pin
+import machine
 import network
 import json
 from umqtt.simple import MQTTClient
-
+import gc
 
 from config import SSID, PW, MQTT_ADDRESS, MQTT_PORT
 
 
+# Limit for published devices to avoid running out of memory
+MAX_DEVICES_TO_PUBLISH = 200
 
 
 # Bluetooth Event Constants
@@ -22,22 +25,20 @@ TRACKING_TIMEOUT_MS = 10000  # Time in milliseconds to consider a device as inac
 PUBLISH_INTERVAL_MS = 10000  # Time in milliseconds between MQTT publishes
 
 
+MQTT_RETRY_MIN_MS = 1000
+MQTT_RETRY_MAX_MS = 30000
+
+
+WIFI_CONNECT_TIMEOUT_MS = 15000
+WIFI_RETRY_MIN_MS = 1000
+WIFI_RETRY_MAX_MS = 30000
+
+
 DEVICE_NAME = "CARRIAGE_00"  # Name of the device for MQTT topics
 
 def connect_wifi():
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
-
-    if not wlan.isconnected():
-        wlan.connect(SSID, PW)
-        deadline = time.ticks_add(time.ticks_ms(), 15000)
-
-        while not wlan.isconnected():
-            if time.ticks_diff(deadline, time.ticks_ms()) <= 0:
-                raise OSError("Wi-Fi connection timed out; status={}".format(wlan.status()))
-            time.sleep_ms(250)
-
-    print("Wi-Fi connected:", wlan.ifconfig()[0])
     return wlan
 
 
@@ -68,17 +69,85 @@ class BLEScanner:
         last_seen (int): Timestamp of when the target device was last detected.
     """
 
-    def __init__(self, device_tracker):
-        """
-        Initializes the BLE scanner.
+    def __init__(self, device_tracker, wlan):
+        self.ble = bluetooth.BLE()
+        self.device_tracker = device_tracker
+        self.wlan = wlan
 
-        Args:
-            mode (str): The mode to run the scanner in ('discovery' or 'track').
-            target_mac (str, optional): The MAC address to track in 'track' mode.
-        """
-        self.ble = bluetooth.BLE()  # Initialize BLE interface
-        self.device_tracker = device_tracker  # Instance of deviceTracker to manage active devices
+        self.wifi_connecting = False
+        self.wifi_deadline = 0
+        self.wifi_retry_at = time.ticks_ms()
+        self.wifi_retry_ms = WIFI_RETRY_MIN_MS
 
+        self.mqtt = None
+        self.mqtt_retry_at = time.ticks_ms()
+        self.mqtt_retry_ms = MQTT_RETRY_MIN_MS
+
+
+    def service_wifi(self, now):
+        if self.wlan.isconnected():
+            self.wifi_connecting = False
+            self.wifi_retry_ms = WIFI_RETRY_MIN_MS
+            return True
+
+        if self.wifi_connecting:
+            if time.ticks_diff(now, self.wifi_deadline) < 0:
+                return False
+
+            self.wifi_connecting = False
+            print("Wi-Fi connection timed out")
+            self.wifi_retry_at = time.ticks_add(now, self.wifi_retry_ms)
+            self.wifi_retry_ms = min(
+                self.wifi_retry_ms * 2, WIFI_RETRY_MAX_MS
+            )
+            return False
+
+        if time.ticks_diff(now, self.wifi_retry_at) < 0:
+            return False
+
+        try:
+            self.wlan.connect(SSID, PW)
+        except OSError as exc:
+            print("Wi-Fi connection failed:", exc)
+            self.wifi_retry_at = time.ticks_add(now, self.wifi_retry_ms)
+            self.wifi_retry_ms = min(
+                self.wifi_retry_ms * 2, WIFI_RETRY_MAX_MS
+            )
+            return False
+
+        self.wifi_connecting = True
+        self.wifi_deadline = time.ticks_add(now, WIFI_CONNECT_TIMEOUT_MS)
+        return False
+
+
+    def discard_mqtt(self):
+        client = self.mqtt
+        self.mqtt = None
+
+        if client is not None:
+            try:
+                client.disconnect()
+            except OSError as exc:
+                print("MQTT disconnect failed:", exc)
+
+
+    def ensure_mqtt(self, now):
+        if self.mqtt is not None:
+            return
+
+        if time.ticks_diff(now, self.mqtt_retry_at) < 0:
+            return
+
+        try:
+            self.mqtt = connect_mqtt()
+        except OSError as exc:
+            print("MQTT connection failed:", exc)
+            self.mqtt_retry_at = time.ticks_add(now, self.mqtt_retry_ms)
+            self.mqtt_retry_ms = min(
+                self.mqtt_retry_ms * 2, MQTT_RETRY_MAX_MS
+            )
+        else:
+            self.mqtt_retry_ms = MQTT_RETRY_MIN_MS
 
     def bt_irq(self, event, data):
         """
@@ -124,25 +193,48 @@ class BLEScanner:
             # This prevents the loop from being blocked by scanning for too long.
             self.ble.gap_scan(1000, 30000, 30000, True)
 
-            # In track mode, turn off LED if device is not detected for a while
             remove_cycle += 1
-            if remove_cycle >= 50:  # Check for inactive devices every 10 cycles (~10 seconds)
+            if remove_cycle >= 50:  # Check for inactive devices every 50 cycles (~5 seconds)
                 remove_cycle = 0
                 print(self.device_tracker.active_devices)  # Print currently tracked devices
                 # Remove inactive devices from tracking
                 self.device_tracker.remove_inactive_devices()
+                gc.collect()  # Free up memory after removing inactive devices
 
             now = time.ticks_ms()
+
+            if self.service_wifi(now):
+                self.ensure_mqtt(now)
+            else:
+                self.discard_mqtt()
+            gc.collect() 
             if time.ticks_diff(now, last_publish) >= PUBLISH_INTERVAL_MS:
-                devices = [
-                    {"mac": mac, "rssi": info["RSSI"]}
-                    for mac, info in self.device_tracker.active_devices.items()
-                ]
+                active = self.device_tracker.active_devices
+                devices = []
+
+                for mac, info in active.items():
+                    if len(devices) >= MAX_DEVICES_TO_PUBLISH:
+                        break
+                    devices.append({"mac": mac, "rssi": info["RSSI"]})
+
                 payload = {
-                    "count": len(devices),
+                    "count": len(active),  # total tracked; use len(devices) if count should match the list
                     "devices": devices,
                 }
-                mqtt.publish(b"passengers/" + DEVICE_NAME.encode() + b"/devices", json.dumps(payload))
+
+                if self.mqtt is not None:
+                    try:
+                        topic = b"passengers/" + DEVICE_NAME.encode() + b"/devices"
+                        message = json.dumps(payload).encode()
+                        self.mqtt.publish(topic, message)
+                    except OSError as exc:
+                        print("MQTT publish failed:", exc)
+                        self.discard_mqtt()
+                        self.mqtt_retry_at = time.ticks_add(now, self.mqtt_retry_ms)
+                        self.mqtt_retry_ms = min(
+                            self.mqtt_retry_ms * 2, MQTT_RETRY_MAX_MS
+                        )
+
                 last_publish = now
             time.sleep_ms(100)  # Short delay to avoid excessive CPU usage and allow other operations
 
@@ -188,13 +280,15 @@ class deviceTracker:
 if __name__ == "__main__":
     try:
         wlan = connect_wifi()
-        mqtt = connect_mqtt()
+        wlan.connect(SSID, PW)
+        while not wlan.isconnected():
+            print("Connecting to Wi-Fi...")
+            time.sleep(1)
+        print("Connected to Wi-Fi:", wlan.ifconfig())
 
-        # To track a specific device (replace with discovered MAC address)
-        # scanner = BLEScanner(mode="track", target_mac="aa:bb:cc:dd:ee:ff")
 
         device_tracker = deviceTracker()
-        scanner = BLEScanner(device_tracker)
+        scanner = BLEScanner(device_tracker, wlan, )
         scanner.run()
 
     except KeyboardInterrupt:
