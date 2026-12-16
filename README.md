@@ -76,9 +76,13 @@ Make sure [Docker](https://docs.docker.com/get-docker/) and Docker Compose are i
 docker compose up -d
 ```
 
+## Pico Setup
+The Pico code needs the `umqtt.simple` package, which may not be included in the MicroPython firmware. With the Pico connected over USB, install it using [mpremote](https://docs.micropython.org/en/latest/reference/mpremote.html):
+```bash
+uvx mpremote mip install umqtt.simple
+```
 ## MQTT Data Structure
-
-- topic: passenger/<carriage_number>
+- topic: `passengers/<device_name>/devices` (e.g. `passengers/CARRIAGE_00/devices`)
 - content:
     ```json
     {"count": TOTAL_NUMBER_OF_DEVICES, 
