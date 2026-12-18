@@ -32,8 +32,8 @@ def parse_snapshot(topic: str, payload: bytes) -> tuple[str, int]:
     devices = data.get("devices")
     if isinstance(count, bool) or not isinstance(count, int) or count < 0:
         raise ValueError("Payload count must be a non-negative integer")
-    if not isinstance(devices, list) or len(devices) != count:
-        raise ValueError("Payload count must match the devices list")
+    if not isinstance(devices, list) or len(devices) > count:
+        raise ValueError("Payload count must be at least the devices list length")
     for device in devices:
         if (
             not isinstance(device, dict)

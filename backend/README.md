@@ -64,6 +64,7 @@ snapshot (or `data: null` if none exists), then sends each new snapshot:
 }
 ```
 
-The backend subscribes to `passengers/+/devices` and validates the incoming
-`count` against the `devices` list. SQLite stores only the device count and
-receive time; individual MAC addresses and RSSI values are not persisted.
+The backend subscribes to `passengers/+/devices` and validates that the incoming
+`count` is at least the number of entries in the `devices` list. SQLite stores
+only the device count and receive time; individual MAC addresses and RSSI
+values are not persisted.
