@@ -114,10 +114,10 @@ class SQLiteStore:
         if to_time is not None:
             query += " AND received_at <= ?"
             parameters.append(_utc_timestamp(to_time))
-        query += " ORDER BY received_at ASC, id ASC LIMIT ?"
+        query += " ORDER BY received_at DESC, id DESC LIMIT ?"
         parameters.append(limit)
 
         with sqlite3.connect(self.path) as connection:
             connection.row_factory = sqlite3.Row
             rows = connection.execute(query, parameters).fetchall()
-        return [dict(row) for row in rows]
+        return [dict(row) for row in reversed(rows)]
