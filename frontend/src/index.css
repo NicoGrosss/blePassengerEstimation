@@ -1,64 +1,21 @@
 :root {
-  --text: #6b6375;
-  --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
-  --accent: #aa3bff;
-  --accent-bg: rgba(170, 59, 255, 0.1);
-  --accent-border: rgba(170, 59, 255, 0.5);
-  --social-bg: rgba(244, 243, 236, 0.5);
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
+  --paper: #ffffff;
+  --ink: #1c2b39;
+  --muted: #566472;
+  --hairline: #d3dae0;
+  --accent: #0070bd;
+  --stroke: 1.5px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
-  color: var(--text);
-  background: var(--bg);
-  font-synthesis: none;
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
+  color-scheme: light;
+  color: var(--ink);
+  background: var(--paper);
+  font-family: 'Avenir Next', Avenir, 'Nunito Sans', 'Segoe UI', system-ui, sans-serif;
+  font-size: 1rem;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --text: #9ca3af;
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
+* {
   box-sizing: border-box;
 }
 
@@ -66,46 +23,257 @@ body {
   margin: 0;
 }
 
+main {
+  max-width: 64rem;
+  margin: 0 auto;
+  padding: clamp(1.5rem, 6vw, 5rem) clamp(1.25rem, 5vw, 3rem);
+}
+
 h1,
-h2 {
-  font-family: var(--heading);
-  font-weight: 500;
-  color: var(--text-h);
+h2,
+p {
+  margin: 0;
+  font-weight: 400;
 }
 
 h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  font-weight: 300;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
 }
+
 h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
-p {
-  margin: 0;
+  font-size: 1.375rem;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 4px;
+}
+
+.muted {
+  color: var(--muted);
+}
+
+.muted strong {
+  color: var(--ink);
+}
+
+/* Stays in the page while empty so screen readers announce changes. */
+.notice {
+  margin: 1rem 0;
+}
+
+.notice:not(:empty) {
+  padding: 0.75rem 1rem;
+  border: var(--stroke) dashed var(--ink);
+}
+
+/* Drawing */
+
+svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: var(--stroke);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+svg * {
+  vector-effect: non-scaling-stroke;
+}
+
+.carriage text {
+  fill: var(--ink);
+  stroke: none;
+  font-size: 32px;
+  font-weight: 300;
+}
+
+.carriage.stale .body {
+  stroke-dasharray: 4 5;
+}
+
+.carriage.stale text {
+  fill: var(--muted);
+}
+
+/* Overview: no column gap, so the rail runs on from one carriage to the next. */
+
+.carriages {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  row-gap: 3rem;
+  margin: 2.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.carriages a {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  text-decoration: none;
+}
+
+.carriages a > span {
+  padding: 0 5%;
+}
+
+.carriages .name {
+  margin-top: 0.75rem;
+  font-size: 1.125rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.carriages a:hover .body {
+  stroke: var(--accent);
+}
+
+.carriages a:hover .name {
+  text-decoration: underline;
+  text-underline-offset: 0.25em;
+}
+
+/* Detail */
+
+.back {
+  display: inline-block;
+  margin-bottom: 1rem;
+  padding: 0.5rem 0;
+  text-underline-offset: 0.25em;
+}
+
+.summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
+  gap: 1.5rem 3rem;
+  align-items: center;
+  margin: 2rem 0 4rem;
+}
+
+.count {
+  font-size: 1.375rem;
+}
+
+.connection {
+  margin-top: 0.75rem;
+}
+
+.connection::before {
+  content: '';
+  display: inline-block;
+  width: 0.625rem;
+  height: 0.625rem;
+  margin-right: 0.5rem;
+  border: var(--stroke) dashed var(--ink);
+  border-radius: 50%;
+}
+
+.connection.live::before {
+  border: var(--stroke) solid var(--accent);
+}
+
+.history-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.ranges {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.ranges button {
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: var(--stroke) solid transparent;
   border-radius: 4px;
-  color: var(--text-h);
+  color: inherit;
+  background: none;
+  font: inherit;
+  cursor: pointer;
 }
 
-code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+.ranges button:hover {
+  border-color: var(--hairline);
+}
+
+.ranges button[aria-pressed='true'] {
+  border-color: var(--ink);
+}
+
+.readout {
+  min-height: 3em;
+  color: var(--muted);
+}
+
+/* The margins hold the axis labels. */
+.plot {
+  position: relative;
+  height: 16rem;
+  margin: 0.5rem 1.25rem 2.5rem 2.25rem;
+  touch-action: pan-y;
+}
+
+.plot svg {
+  height: 100%;
+  overflow: visible;
+}
+
+.plot .grid {
+  stroke: var(--hairline);
+  stroke-width: 1px;
+}
+
+.plot .axis {
+  stroke-width: 1px;
+}
+
+.plot .line {
+  stroke: var(--accent);
+  stroke-width: 2px;
+}
+
+.plot span {
+  position: absolute;
+  pointer-events: none;
+}
+
+.y-label,
+.x-label {
+  color: var(--muted);
+  font-size: 0.8125rem;
+}
+
+.y-label {
+  right: 100%;
+  margin-right: 0.625rem;
+  transform: translateY(-50%);
+}
+
+.x-label {
+  top: 100%;
+  margin-top: 0.5rem;
+  transform: translateX(-50%);
+}
+
+.marker {
+  width: 0.625rem;
+  height: 0.625rem;
+  border: 2px solid var(--accent);
+  border-radius: 50%;
+  background: var(--paper);
+  transform: translate(-50%, -50%);
 }
