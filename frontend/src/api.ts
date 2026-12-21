@@ -34,7 +34,7 @@ export async function fetchLastHour(id: string, signal: AbortSignal) {
   const query = new URLSearchParams({
     from: new Date(to - 60 * 60_000).toISOString(),
     to: new Date(to).toISOString(),
-    // With more rows than the limit the API drops the newest, so ask for the maximum.
+    // An hour is about 360 rows, and the API returns only 100 by default.
     limit: '1000',
   })
   const path = `/api/v1/carriages/${encodeURIComponent(id)}/history?${query}`
