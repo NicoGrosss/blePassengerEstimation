@@ -39,3 +39,24 @@ export function LastUpdate({ snapshot, now }: { snapshot: Snapshot; now: number 
     </span>
   )
 }
+
+const crowdLabels = ['Sparse', 'Moderate', 'Crowded', 'Very crowded']
+
+export function Occupancy({ snapshot, detail = false }: { snapshot: Snapshot; detail?: boolean }) {
+  const { crowd_level: level, window_count: n, window_sum: sum } = snapshot
+  if (level === undefined) return null
+  if (level < 0 || !n || sum === undefined) {
+    return <span className="muted">{snapshot.capped ? 'Scan capacity exceeded' : 'No valid RSSI'}</span>
+  }
+  return (
+    <span className="occupancy">
+      <strong data-level={level}>{crowdLabels[level]}</strong>
+      {detail && (
+        <span className="occupancy-stats">
+          <span>At or above {snapshot.rssi_dbm} dBm <b>{snapshot.filtered_count}</b></span>
+          <span>Average · {n} {n === 1 ? 'scan' : 'scans'} <b>{(sum / n).toFixed(1)}</b></span>
+        </span>
+      )}
+    </span>
+  )
+}

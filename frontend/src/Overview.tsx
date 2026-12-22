@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchCarriages, poll, type Snapshot } from './api'
-import { CarriageDrawing, LastUpdate } from './Carriage'
+import { CarriageDrawing, LastUpdate, Occupancy } from './Carriage'
 import { deviceLabel, isStale, useNow } from './format'
 
 export function Overview() {
@@ -25,7 +25,8 @@ export function Overview() {
     <main>
       <h1>Carriages</h1>
       <p className="muted">
-        Bluetooth devices detected near the scanner in each carriage. This is not a headcount.
+        Counts show all detected Bluetooth addresses. Crowding estimates use signal strength
+        and up to three scans.
       </p>
       <p className="notice" role="status">
         {failed &&
@@ -49,6 +50,7 @@ export function Overview() {
                 <span>
                   {carriage.device_count} {deviceLabel(carriage.device_count)}
                 </span>
+                <Occupancy snapshot={carriage} />
                 <LastUpdate snapshot={carriage} now={now} />
               </a>
             </li>

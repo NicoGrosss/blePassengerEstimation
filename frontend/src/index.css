@@ -164,6 +164,38 @@ svg * {
   font-size: 1.375rem;
 }
 
+.occupancy {
+  display: block;
+  margin: 0.45rem 0;
+}
+
+.occupancy strong {
+  display: inline-block;
+  border-radius: 0.3rem;
+  padding: 0.12rem 0.55rem;
+  font-weight: 600;
+  font-size: 0.9375rem;
+}
+
+.occupancy [data-level="0"] { background: #dff4e9; color: #13583f; }
+.occupancy [data-level="1"] { background: #e0efff; color: #16528a; }
+.occupancy [data-level="2"] { background: #fff0d0; color: #784600; }
+.occupancy [data-level="3"] { background: #ffe4e1; color: #942c27; }
+
+.occupancy-stats {
+  display: grid;
+  max-width: 17rem;
+  margin: 0.8rem 0;
+}
+
+.occupancy-stats span {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--hairline);
+}
+
 .connection {
   margin-top: 0.75rem;
 }

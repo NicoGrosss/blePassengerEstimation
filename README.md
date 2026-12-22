@@ -81,10 +81,55 @@ The Pico code needs the `umqtt.simple` package, which may not be included in the
 ```bash
 uvx mpremote mip install umqtt.simple
 ```
-## MQTT Data Structure
-- topic: `passengers/<device_name>/devices` (e.g. `passengers/CARRIAGE_00/devices`)
-- content:
-    ```json
-    {"count": TOTAL_NUMBER_OF_DEVICES, 
-    "devices": [{"mac": "MAC_ADDRESS", "rssi": int}, ...]}
-    ```
+
+Copy `micropython/plan_b.py` to the board alongside the existing private
+`config.py` (SSID, PW, MQTT_ADDRESS, MQTT_PORT). Run `micropython/ble_scanner.py`
+with the MQTT broker online. To start at boot, back up any existing
+`main.py` and use the scanner as `main.py`. Choose a unique `DEVICE_NAME`
+per carriage.
+
+## RSSI occupancy estimate
+
+The Pico passively scans for 10 seconds per window, using the last valid RSSI
+per address. The total includes weak signals. The occupancy estimate counts
+addresses at or above −70 dBm and averages the most recent three windows.
+During startup the first one or two windows supply the average.
+
+| Mean filtered count | Level | Label |
+| --- | --- | --- |
+| Below 65 | 0 | Sparse |
+| 65 to below 110 | 1 | Moderate |
+| 110 to below 130 | 2 | Crowded |
+| 130 or higher | 3 | Very crowded |
+
+These are experimental thresholds from a chest-height MRT trial. Recalibrate
+for different mounting positions. BLE addresses do not identify individual
+passengers. A scan with no valid RSSI or more than 512 unique addresses
+reports level −1. Such scans occupy a window but are excluded from the mean.
+
+## MQTT data structure
+
+Topic `passengers/<device_name>/devices` (for example `passengers/CARRIAGE_00/devices`).
+
+```json
+{
+  "count": 2,
+  "devices": [{"mac": "00:00:00:00:00:01", "rssi": -70}, {"mac": "00:00:00:00:00:02", "rssi": -78}],
+  "filtered_count": 1,
+  "rssi_dbm": -70,
+  "window_sum": 3,
+  "window_count": 3,
+  "crowd_level": 0,
+  "capped": 0
+}
+```
+
+The device list is limited to 200 entries after counting. When `capped` is 1,
+`count` is a lower bound. The dashboard retains the raw device count and its
+history. It displays the occupancy level separately, with the current filtered
+count and `window_sum / window_count` in the detail view. The backend adds a
+nullable column on startup and accepts old messages without an estimate.
+
+Run the estimator and storage tests from `backend/` with
+`uv run python -m unittest discover -s tests`. From `frontend/`, run
+`pnpm build` and `pnpm lint`.
