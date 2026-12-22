@@ -10,7 +10,9 @@ many people are nearby and derived from this, how full an MRT carriage is.
 ├── freeRTOS_basics/
 │   └── FreeRTOS code (basic exercises, not used in the project)
 ├── micropython/
-│   └── ble_scanner.py
+│   ├── ble_scanner.py
+│   ├── occupancy_estimator.py
+│   └── config.example.py
 ├── frontend/
 │   └── Data visualization dashboard
 ├── backend/
@@ -82,13 +84,24 @@ The Pico code needs the `umqtt.simple` package, which may not be included in the
 uvx mpremote mip install umqtt.simple
 ```
 
-Copy `micropython/plan_b.py` to the board alongside the existing private
-`config.py` (SSID, PW, MQTT_ADDRESS, MQTT_PORT). Run `micropython/ble_scanner.py`
-with the MQTT broker online. To start at boot, back up any existing
-`main.py` and use the scanner as `main.py`. Choose a unique `DEVICE_NAME`
-per carriage.
+1. Start the MQTT broker with `docker compose up -d` from the repository root.
+2. Copy `micropython/config.example.py` to `micropython/config.py`. Set `SSID`
+   and `PW` to your Wi-Fi credentials. Set `MQTT_ADDRESS` to the broker's LAN
+   IP address (not `localhost` on the Pico) and `MQTT_PORT` to `1883` for the
+   supplied Docker configuration. Keep `config.py` private.
+3. Set a unique `DEVICE_NAME` in `micropython/ble_scanner.py` for each carriage.
+4. In Thonny, save `config.py` and `occupancy_estimator.py` in the Pico's root
+   directory. Run `ble_scanner.py` on the Pico. For automatic startup, back up
+   any existing `main.py` and save the scanner on the board as `main.py`.
+   When upgrading, update both the scanner and the estimator together.
+5. Start the backend and frontend as described above. After the first
+   completed scan, look for your `DEVICE_NAME` on the dashboard.
 
 ## RSSI occupancy estimate
+
+To adjust the RSSI cutoff, averaging window or crowding thresholds, edit
+`RSSI_DBM`, `WINDOWS` or `BOUNDARIES` in `micropython/occupancy_estimator.py`.
+The backend currently accepts up to three windows.
 
 The Pico passively scans for 10 seconds per window, using the last valid RSSI
 per address. The total includes weak signals. The occupancy estimate counts

@@ -7,7 +7,7 @@ import json
 from umqtt.simple import MQTTClient
 import gc
 
-from plan_b import PlanB, WINDOW_MS
+from occupancy_estimator import OccupancyEstimator, WINDOW_MS
 from config import SSID, PW, MQTT_ADDRESS, MQTT_PORT
 
 
@@ -50,7 +50,7 @@ def connect_mqtt():
 class BLEScanner:
     def __init__(self, wlan):
         self.ble = bluetooth.BLE()
-        self.estimator = PlanB()
+        self.estimator = OccupancyEstimator()
         self.done = False
         self.wlan = wlan
 
@@ -175,7 +175,7 @@ class BLEScanner:
                 time.sleep_ms(500)
                 self.ble.active(True)
                 self.ble.irq(self.bt_irq)
-                self.estimator = PlanB()
+                self.estimator = OccupancyEstimator()
                 continue
 
             # Wi-Fi may have finished connecting during the first scan.

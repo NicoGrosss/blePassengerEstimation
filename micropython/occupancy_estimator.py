@@ -8,7 +8,7 @@ BOUNDARIES = (65, 110, 130)
 WINDOWS = 3
 
 
-class PlanB:
+class OccupancyEstimator:
     def __init__(self):
         self.recent = []
         self.start_window()

@@ -8,7 +8,7 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "micropython"))
 
-from plan_b import PlanB
+from occupancy_estimator import OccupancyEstimator
 from src.mqtt_client import parse_message, parse_snapshot
 from src.storage import SQLiteStore
 
@@ -18,27 +18,27 @@ TOPIC = "passengers/CARRIAGE_00/devices"
 
 class OccupancyTests(unittest.TestCase):
     def setUp(self):
-        self.plan = PlanB()
+        self.estimator = OccupancyEstimator()
 
     def scan(self, n):
-        self.plan.start_window()
+        self.estimator.start_window()
         for i in range(n):
-            self.plan.observe(i.to_bytes(6, "big"), -70)
-        return self.plan.finish()
+            self.estimator.observe(i.to_bytes(6, "big"), -70)
+        return self.estimator.finish()
 
     def test_last_valid_per_address(self):
         addr = bytearray(6)
         for rssi in (-50, -71, 127):
-            self.plan.observe(addr, rssi)
+            self.estimator.observe(addr, rssi)
         addr[0] = 1
-        self.plan.observe(addr, -70)
-        self.plan.observe(addr, 127)
-        self.assertEqual(len(self.plan.seen), 2)
-        self.assertEqual(self.plan.finish()["filtered_count"], 1)
+        self.estimator.observe(addr, -70)
+        self.estimator.observe(addr, 127)
+        self.assertEqual(len(self.estimator.seen), 2)
+        self.assertEqual(self.estimator.finish()["filtered_count"], 1)
 
     def test_exact_boundaries_and_eviction(self):
         for n, level in [(64, 0), (65, 1), (109, 1), (110, 2), (129, 2), (130, 3)]:
-            self.plan = PlanB()
+            self.estimator = OccupancyEstimator()
             self.assertEqual(self.scan(n)["crowd_level"], level)
         self.assertEqual(self.scan(129)["crowd_level"], 2)
         self.assertEqual(self.scan(130)["window_sum"], 389)
@@ -51,9 +51,9 @@ class OccupancyTests(unittest.TestCase):
         capped = self.scan(513)
         self.assertEqual((capped["crowd_level"], capped["capped"]), (-1, 1))
         self.assertEqual(self.scan(40)["window_count"], 1)
-        self.plan.start_window()
-        self.plan.observe(b"abcdef", 127)
-        self.assertEqual(self.plan.finish()["crowd_level"], -1)
+        self.estimator.start_window()
+        self.estimator.observe(b"abcdef", 127)
+        self.assertEqual(self.estimator.finish()["crowd_level"], -1)
 
     def test_scanner_to_backend(self):
         # Run the Pico loop with a fake radio. A timeout must not publish
@@ -111,8 +111,8 @@ class OccupancyTests(unittest.TestCase):
             self.assertEqual(parse_snapshot(TOPIC, old), ("CARRIAGE_00", 17))
             self.assertEqual(parse_message(TOPIC, old)[2], {})
             for i in range(250):
-                self.plan.observe(i.to_bytes(6, "big"), -70)
-            data = self.plan.payload()
+                self.estimator.observe(i.to_bytes(6, "big"), -70)
+            data = self.estimator.payload()
             self.assertEqual(len(data["devices"]), 200)
             self.assertEqual(data["count"], 250)
             name, raw, estimate = parse_message(TOPIC, json.dumps(data).encode())
