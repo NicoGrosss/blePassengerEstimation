@@ -53,16 +53,16 @@ export function Detail({ id }: { id: string }) {
 
       <section className="summary" aria-label="Live count">
         <CarriageDrawing
-          count={snapshot?.device_count}
+          snapshot={snapshot ?? undefined}
           stale={!snapshot || isStale(snapshot.received_at, now)}
         />
         <div>
           {snapshot && (
             <>
+              <Occupancy snapshot={snapshot} now={now} detail />
               <p className="count">
                 {snapshot.device_count} {deviceLabel(snapshot.device_count)}
               </p>
-              <Occupancy snapshot={snapshot} detail />
               <p>
                 <LastUpdate snapshot={snapshot} now={now} />
               </p>

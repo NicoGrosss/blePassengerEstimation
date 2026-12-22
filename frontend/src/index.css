@@ -93,8 +93,34 @@ svg * {
 .carriage text {
   fill: var(--ink);
   stroke: none;
-  font-size: 32px;
-  font-weight: 300;
+  font-size: 21px;
+  font-weight: 600;
+}
+
+.carriage .avg-label {
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.carriage[data-level] .body {
+  stroke: var(--level-ink);
+  fill: var(--paper);
+}
+
+.carriage[data-level] .body > rect:first-child {
+  fill: var(--level-bg);
+}
+
+.carriage[data-level] text {
+  fill: var(--level-ink);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .carriage.stale .body {
@@ -161,7 +187,7 @@ svg * {
 }
 
 .count {
-  font-size: 1.375rem;
+  font-size: 1rem;
 }
 
 .occupancy {
@@ -174,13 +200,15 @@ svg * {
   border-radius: 0.3rem;
   padding: 0.12rem 0.55rem;
   font-weight: 600;
-  font-size: 0.9375rem;
+  font-size: 1.375rem;
+  background: var(--level-bg, #edf0f2);
+  color: var(--level-ink, var(--muted));
 }
 
-.occupancy [data-level="0"] { background: #dff4e9; color: #13583f; }
-.occupancy [data-level="1"] { background: #e0efff; color: #16528a; }
-.occupancy [data-level="2"] { background: #fff0d0; color: #784600; }
-.occupancy [data-level="3"] { background: #ffe4e1; color: #942c27; }
+[data-level="0"] { --level-bg: #dff4e9; --level-ink: #13583f; }
+[data-level="1"] { --level-bg: #e0efff; --level-ink: #16528a; }
+[data-level="2"] { --level-bg: #fff0d0; --level-ink: #784600; }
+[data-level="3"] { --level-bg: #ffe4e1; --level-ink: #942c27; }
 
 .occupancy-stats {
   display: grid;

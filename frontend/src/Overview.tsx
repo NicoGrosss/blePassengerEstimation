@@ -25,8 +25,8 @@ export function Overview() {
     <main>
       <h1>Carriages</h1>
       <p className="muted">
-        Counts show all detected Bluetooth addresses. Crowding estimates use signal strength
-        and up to three scans.
+        Each window shows the average number of BLE addresses meeting the RSSI threshold over up to three scans.
+        The count below includes weak signals.
       </p>
       <p className="notice" role="status">
         {failed &&
@@ -43,14 +43,14 @@ export function Overview() {
             <li key={carriage.carriage_id}>
               <a href={`#/carriages/${encodeURIComponent(carriage.carriage_id)}`}>
                 <CarriageDrawing
-                  count={carriage.device_count}
+                  snapshot={carriage}
                   stale={isStale(carriage.received_at, now)}
                 />
                 <span className="name">{carriage.carriage_id}</span>
+                <Occupancy snapshot={carriage} now={now} />
                 <span>
                   {carriage.device_count} {deviceLabel(carriage.device_count)}
                 </span>
-                <Occupancy snapshot={carriage} />
                 <LastUpdate snapshot={carriage} now={now} />
               </a>
             </li>
