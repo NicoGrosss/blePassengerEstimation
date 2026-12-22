@@ -1,28 +1,19 @@
 from micropython import const
 import bluetooth
 import time
-from machine import Pin
 import machine
 import network
 import json
 from umqtt.simple import MQTTClient
 import gc
 
+from occupancy_estimator import OccupancyEstimator, WINDOW_MS
 from config import SSID, PW, MQTT_ADDRESS, MQTT_PORT
-
-
-# Limit for published devices to avoid running out of memory
-MAX_DEVICES_TO_PUBLISH = 200
 
 
 # Bluetooth Event Constants
 _IRQ_SCAN_RESULT = const(5)  # Event triggered when a BLE device is found during scanning
 _IRQ_SCAN_DONE = const(6)    # Event triggered when scanning stops
-
-
-# Device tracking constants
-TRACKING_TIMEOUT_MS = 10000  # Time in milliseconds to consider a device as inactive
-PUBLISH_INTERVAL_MS = 10000  # Time in milliseconds between MQTT publishes
 
 
 MQTT_RETRY_MIN_MS = 1000
@@ -35,6 +26,7 @@ WIFI_RETRY_MAX_MS = 30000
 
 
 DEVICE_NAME = "CARRIAGE_00"  # Name of the device for MQTT topics
+
 
 def connect_wifi():
     wlan = network.WLAN(network.STA_IF)
@@ -56,22 +48,10 @@ def connect_mqtt():
 
 
 class BLEScanner:
-    """
-    A Bluetooth Low Energy (BLE) scanner for the Raspberry Pi Pico W.
-
-    This scanner operates in two modes:
-    - 'discovery' mode: Scans for all nearby BLE devices and prints their MAC addresses.
-    - 'track' mode: Continuously monitors for a specific MAC address and turns on an LED when detected.
-
-    Attributes:
-        mode (str): The scanning mode, either 'discovery' or 'track'.
-        target_mac (str, optional): The MAC address of the target device in 'track' mode.
-        last_seen (int): Timestamp of when the target device was last detected.
-    """
-
-    def __init__(self, device_tracker, wlan):
+    def __init__(self, wlan):
         self.ble = bluetooth.BLE()
-        self.device_tracker = device_tracker
+        self.estimator = OccupancyEstimator()
+        self.done = False
         self.wlan = wlan
 
         self.wifi_connecting = False
@@ -150,142 +130,65 @@ class BLEScanner:
             self.mqtt_retry_ms = MQTT_RETRY_MIN_MS
 
     def bt_irq(self, event, data):
-        """
-        Bluetooth event handler, triggered on scan events.
-
-        Args:
-            event (int): The type of BLE event.
-            data (tuple): Data associated with the event.
-        """
         if event == _IRQ_SCAN_RESULT:
-            addr_type, addr, adv_type, rssi, adv_data = data
+            self.estimator.observe(data[1], data[3])
+        elif event == _IRQ_SCAN_DONE:
+            self.done = True
 
-            # Filter devices based on RSSI threshold (indicating proximity)
-
-            addr_str = ':'.join(['{:02x}'.format(b) for b in addr])
-            # print(f"MAC: {addr_str} | RSSI: {rssi}dB, time: {time.ticks_ms()}ms")
-            self.device_tracker.update_device(addr_str, rssi, time.ticks_ms())
+    def publish(self, payload):
+        if self.mqtt is None:
+            return
+        try:
+            topic = b"passengers/" + DEVICE_NAME.encode() + b"/devices"
+            self.mqtt.publish(topic, json.dumps(payload).encode())
+        except OSError as exc:
+            print("MQTT publish failed:", exc)
+            self.discard_mqtt()
+            self.mqtt_retry_at = time.ticks_add(time.ticks_ms(), self.mqtt_retry_ms)
+            self.mqtt_retry_ms = min(self.mqtt_retry_ms * 2, MQTT_RETRY_MAX_MS)
 
     def run(self):
-        """
-        Starts the BLE scanning process in the selected mode.
-        Continuously scans for BLE devices .
-
-        Scanning parameters:
-        - duration_ms (int): Scans for 1 second per cycle.
-        - interval_us (int): Time between scan cycles (30ms).
-        - window_us (int): Active scan time within each cycle (30ms).
-        - active (bool): Uses active scanning to request additional scan data.
-
-        These values ensure:
-        - Scanning does not **block other operations** in the loop.
-        - The scan is **responsive** while allowing the CPU time to process other tasks.
-        - Devices can be detected **frequently** while avoiding power starvation.
-        """
-        self.ble.active(True)  # Enable BLE
-        self.ble.irq(self.bt_irq)  # Register event handler
-
-        print(f"Scanning for BLE devices ...")
-        remove_cycle = 0 # Counter to track cycles for removing inactive devices
-        last_publish = time.ticks_ms()  # Timestamp of the last MQTT publish
+        self.ble.active(True)
+        self.ble.irq(self.bt_irq)
+        print("Scanning for BLE devices ...")
         while True:
-            # Start a BLE scan with a 1-second duration, scanning every 30ms
-            # This prevents the loop from being blocked by scanning for too long.
-            self.ble.gap_scan(1000, 30000, 30000, True)
-
-            remove_cycle += 1
-            if remove_cycle >= 50:  # Check for inactive devices every 50 cycles (~5 seconds)
-                remove_cycle = 0
-                print(self.device_tracker.active_devices)  # Print currently tracked devices
-                # Remove inactive devices from tracking
-                self.device_tracker.remove_inactive_devices()
-                gc.collect()  # Free up memory after removing inactive devices
-
             now = time.ticks_ms()
-
             if self.service_wifi(now):
                 self.ensure_mqtt(now)
             else:
                 self.discard_mqtt()
-            gc.collect() 
-            if time.ticks_diff(now, last_publish) >= PUBLISH_INTERVAL_MS:
-                active = self.device_tracker.active_devices
-                devices = []
 
-                for mac, info in active.items():
-                    if len(devices) >= MAX_DEVICES_TO_PUBLISH:
-                        break
-                    devices.append({"mac": mac, "rssi": info["RSSI"]})
+            self.estimator.start_window()
+            gc.collect()
+            self.done = False
+            start = time.ticks_ms()
+            try:
+                self.ble.gap_scan(WINDOW_MS, 30000, 30000, False)
+                while not self.done:
+                    if time.ticks_diff(time.ticks_ms(), start) > WINDOW_MS + 3000:
+                        raise OSError("BLE scan timeout")
+                    time.sleep_ms(25)
+            except OSError as exc:
+                # Discard partial scans and avoid carrying stale counts forward.
+                print("BLE scan failed:", exc)
+                self.ble.active(False)
+                time.sleep_ms(500)
+                self.ble.active(True)
+                self.ble.irq(self.bt_irq)
+                self.estimator = OccupancyEstimator()
+                continue
 
-                payload = {
-                    "count": len(active),  # total tracked; use len(devices) if count should match the list
-                    "devices": devices,
-                }
-
-                if self.mqtt is not None:
-                    try:
-                        topic = b"passengers/" + DEVICE_NAME.encode() + b"/devices"
-                        message = json.dumps(payload).encode()
-                        self.mqtt.publish(topic, message)
-                    except OSError as exc:
-                        print("MQTT publish failed:", exc)
-                        self.discard_mqtt()
-                        self.mqtt_retry_at = time.ticks_add(now, self.mqtt_retry_ms)
-                        self.mqtt_retry_ms = min(
-                            self.mqtt_retry_ms * 2, MQTT_RETRY_MAX_MS
-                        )
-
-                last_publish = now
-            time.sleep_ms(100)  # Short delay to avoid excessive CPU usage and allow other operations
-
-
-class deviceTracker:
-    """
-    A class to track active devices based on their MAC addresses.
-    """
-    def __init__(self):
-        self.active_devices = {}  # Dictionary to store active devices and their last seen timestamps
-
-
-    def update_device(self, mac_address, RSSI, timestamp):
-        """
-        Updates the last seen timestamp of a device.
-
-        Args:
-            mac_address (str): The MAC address of the device.
-            RSSI (int): The received signal strength indicator of the device.
-            timestamp (int): The current timestamp in milliseconds.
-        """
-        self.active_devices[mac_address] = {
-            "RSSI": RSSI,
-            "last_seen": timestamp
-        }
-
-
-    def remove_inactive_devices(self):
-        """
-        Removes devices that have not been seen for a specified timeout period.
-        """
-        current_time = time.ticks_ms()
-        inactive_devices = [mac for mac, info in self.active_devices.items()
-                            if time.ticks_diff(current_time, info["last_seen"]) > TRACKING_TIMEOUT_MS]
-
-        for mac in inactive_devices:
-            del self.active_devices[mac]
-            print(f"Device {mac} removed due to inactivity.")
-
-
+            # Wi-Fi may have finished connecting during the first scan.
+            if self.mqtt is None and self.wlan.isconnected():
+                self.ensure_mqtt(time.ticks_ms())
+            self.publish(self.estimator.payload())
 
 
 if __name__ == "__main__":
+    wlan = connect_wifi()
+    scanner = BLEScanner(wlan)
     try:
-        wlan = connect_wifi()
-        wlan.connect(SSID, PW)
-
-        device_tracker = deviceTracker()
-        scanner = BLEScanner(device_tracker, wlan, )
         scanner.run()
-
     except KeyboardInterrupt:
-        scanner.ble.active(False)  # Disable BLE
-        print("\nScanning stopped")
+        scanner.ble.active(False)
+        print("Scanning stopped")

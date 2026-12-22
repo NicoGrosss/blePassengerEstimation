@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchCarriages, poll, type Snapshot } from './api'
-import { CarriageDrawing, LastUpdate } from './Carriage'
+import { CarriageDrawing, LastUpdate, Occupancy } from './Carriage'
 import { deviceLabel, isStale, useNow } from './format'
 
 export function Overview() {
@@ -25,7 +25,8 @@ export function Overview() {
     <main>
       <h1>Carriages</h1>
       <p className="muted">
-        Bluetooth devices detected near the scanner in each carriage. This is not a headcount.
+        Each window shows the average number of BLE addresses meeting the RSSI threshold over up to three scans.
+        The count below includes weak signals.
       </p>
       <p className="notice" role="status">
         {failed &&
@@ -42,10 +43,11 @@ export function Overview() {
             <li key={carriage.carriage_id}>
               <a href={`#/carriages/${encodeURIComponent(carriage.carriage_id)}`}>
                 <CarriageDrawing
-                  count={carriage.device_count}
+                  snapshot={carriage}
                   stale={isStale(carriage.received_at, now)}
                 />
                 <span className="name">{carriage.carriage_id}</span>
+                <Occupancy snapshot={carriage} now={now} />
                 <span>
                   {carriage.device_count} {deviceLabel(carriage.device_count)}
                 </span>

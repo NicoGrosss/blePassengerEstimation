@@ -11,6 +11,12 @@ const RECONNECT_MS = 3_000
 export type Snapshot = {
   carriage_id: string
   device_count: number
+  filtered_count?: number
+  window_sum?: number
+  window_count?: number
+  crowd_level?: number
+  rssi_dbm?: number
+  capped?: number
   received_at: string
 }
 

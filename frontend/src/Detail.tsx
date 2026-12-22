@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { fetchLastHour, poll, subscribe, type LiveStatus, type Snapshot } from './api'
-import { CarriageDrawing, LastUpdate } from './Carriage'
+import { CarriageDrawing, LastUpdate, Occupancy } from './Carriage'
 import { HistoryChart } from './HistoryChart'
 import { deviceLabel, isStale, useNow } from './format'
 
@@ -53,12 +53,13 @@ export function Detail({ id }: { id: string }) {
 
       <section className="summary" aria-label="Live count">
         <CarriageDrawing
-          count={snapshot?.device_count}
+          snapshot={snapshot ?? undefined}
           stale={!snapshot || isStale(snapshot.received_at, now)}
         />
         <div>
           {snapshot && (
             <>
+              <Occupancy snapshot={snapshot} now={now} detail />
               <p className="count">
                 {snapshot.device_count} {deviceLabel(snapshot.device_count)}
               </p>
@@ -76,7 +77,7 @@ export function Detail({ id }: { id: string }) {
 
       <section>
         <div className="history-header">
-          <h2>History</h2>
+          <h2>Device count history</h2>
           <div className="ranges" role="group" aria-label="Time range">
             {RANGES.map((range) => (
               <button
